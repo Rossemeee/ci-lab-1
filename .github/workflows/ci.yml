@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main, ci-1]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BUILD_VERSION: ${{ vars.BUILD_VERSION }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Build zipapp
+        run: |
+          python -c 'import os; from pathlib import Path; Path("src/version.py").write_text("VERSION = " + repr(os.environ["BUILD_VERSION"]) + "\n")'
+          python -m zipapp src -o calculator.pyz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-artifact
+          path: calculator.pyz
+          if-no-files-found: error
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-artifact
+      - run: python3 calculator.pyz --test
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: published-artifact
+          path: calculator.pyz
+          if-no-files-found: error
